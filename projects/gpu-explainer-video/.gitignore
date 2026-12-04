@@ -1,0 +1,6 @@
+node_modules/
+previews/
+*.wav
+*.m4a
+gpu_explainer_16x9.mp4
+gpu_explainer_16x9_v2.mp4

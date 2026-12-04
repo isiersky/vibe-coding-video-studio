@@ -42,6 +42,24 @@
 
 ---
 
+## 一（续）、 第二支样片：《集成显卡 vs 独立显卡》（95s 笔记本科普动画）
+
+- **核心类比**：电脑 = 设计公司 · CPU = 老板 · 内存 = 办公桌 · 核显 = 一人工作室 · 独显 = 高薪专业员工 + 专属高速工作台（独立显存）
+- **成片文件**：[`projects/gpu-explainer-video/gpu_explainer_16x9_v3.mp4`](projects/gpu-explainer-video/gpu_explainer_16x9_v3.mp4)（`1920×1080` · `30fps` · `H.264 + AAC 48kHz Stereo` · `20.9 MB`）
+- **工程与复用手册**：[`projects/gpu-explainer-video/PROJECT_GUIDE.md`](projects/gpu-explainer-video/PROJECT_GUIDE.md)
+- **技术亮点**：
+  - **HTML5 Canvas + Puppeteer + FFmpeg** 轻量跨平台动效管线（原生支持 Windows RTX 4060 Ti `--nvenc` 与 macOS M5 `--mac` 硬件加速）；
+  - **极简科技扁平动画小人**：老板（举手机跑业务、兼职画画、过载晕眼抽帧卡顿、扩招后喝咖啡派任务）与画师（贝雷帽+耳机、4K 剪辑轨 + 120 FPS 3D 全息渲染）；
+  - **零失真真人原声 + 真实科技 BGM（*Shiny Tech*）侧链自动闪避 + 45+ 处纯代码高密度音效**（[`gen_sfx_v3.py`](projects/gpu-explainer-video/gen_sfx_v3.py)）。
+
+### 关键帧预览
+
+| 40.5s · 核显过载（老板分身乏术 + 15 FPS） | 64.5s · 独显扩招（喝咖啡分工 + 120 FPS） |
+| :---: | :---: |
+| ![40.5s](projects/gpu-explainer-video/previews/frame_40_5.png) | ![64.5s](projects/gpu-explainer-video/previews/frame_64_5.png) |
+
+---
+
 ## 二、 我们是如何从零跑通整套流程的？（实战复盘）
 
 ### 1. 基础环境准备

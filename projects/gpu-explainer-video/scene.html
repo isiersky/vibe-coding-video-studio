@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #060A13; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 1920, H = 1080;
+const TOTAL_DUR = 95.5;
+const FONT = '"Microsoft YaHei", "Segoe UI", sans-serif';
+const MONO = '"Consolas", "Segoe UI", monospace';
+
+const C = {
+  cyan: '#38BDF8',
+  blue: '#60A5FA',
+  indigo: '#818CF8',
+  purple: '#A78BFA',
+  gold: '#F59E0B',
+  goldLight: '#FBBF24',
+  emerald: '#10B981',
+  rose: '#F43F5E',
+  text: '#F8FAFC',
+  muted: '#94A3B8',
+  skin: '#FCD9B6',
+  skinShade: '#F5BE8B',
+  glass: 'rgba(13, 21, 40, 0.78)',
+  border: 'rgba(148, 163, 184, 0.24)'
+};
+
+const SUBTITLES = [
+  { s: 0.00, e: 4.35, text: '选笔记本电脑时，集成显卡和独立显卡到底有什么区别？', hl: ['集成显卡', '独立显卡'] },
+  { s: 4.45, e: 7.05, text: '一分钟，从原理上彻底搞懂。', hl: ['一分钟', '原理'] },
+  { s: 7.30, e: 9.45, text: '把电脑想象成一家设计公司，', hl: ['设计公司'] },
+  { s: 9.60, e: 12.40, text: '那么处理器 CPU 就是里面的老板，', hl: ['CPU', '老板'] },
+  { s: 12.50, e: 15.20, text: '内存，就是用来干活的办公桌。', hl: ['内存', '办公桌'] },
+  { s: 15.30, e: 18.60, text: '集成显卡，笔记本里面通常叫核显，', hl: ['集成显卡', '核显'] },
+  { s: 18.75, e: 23.45, text: '就像老板自己开的一人工作室，图形模块直接做进 CPU 里。', hl: ['一人工作室', 'CPU'] },
+  { s: 23.75, e: 29.90, text: '老板既要跑业务、管全局，又要自己兼顾当画师，还得共用一张办公桌。', hl: ['兼顾当画师', '共用一张办公桌'] },
+  { s: 30.10, e: 33.40, text: '好处是场地小、水电费低、成本低，', hl: ['场地小', '水电费低', '成本低'] },
+  { s: 33.42, e: 37.20, text: '对应笔记本就是轻薄、长续航、价格比较亲民。', hl: ['轻薄', '长续航', '亲民'] },
+  { s: 37.30, e: 43.15, text: '但一旦来了超级大项目，老板分身乏术、桌面瞬间堆满，画面自然就会卡顿。', hl: ['超级大项目', '分身乏术', '卡顿'], danger: true },
+  { s: 43.25, e: 48.55, text: '而独立显卡，相当于老板高薪雇了一名极其能干的专业员工。', hl: ['独立显卡', '专业员工'], gold: true },
+  { s: 49.55, e: 54.45, text: '它有独立的芯片，还配备了专属的高速工作台，也就是独立显存。', hl: ['独立的芯片', '独立显存'], gold: true },
+  { s: 54.50, e: 61.20, text: '老板只管定方向、派任务，复杂繁重的图形项目全由这位员工独立拿下。', hl: ['定方向、派任务', '独立拿下'], gold: true },
+  { s: 61.50, e: 66.85, text: '无论是 3A 游戏、4K 剪辑还是 3D 建模，都能丝滑搞定。', hl: ['3A 游戏', '4K 剪辑', '3D 建模', '丝滑搞定'], gold: true },
+  { s: 66.95, e: 73.60, text: '当然，请这么能干的员工代价也很现实：需要更大的工位、更高的水电消耗和更多的经费。', hl: ['更大的工位', '更高的水电消耗', '更多的经费'], danger: true },
+  { s: 73.75, e: 79.45, text: '落到笔记本上，就是更厚重的机身、更高的散热功耗和更高的预算。', hl: ['更厚重的机身', '更高的散热功耗', '更高的预算'], danger: true },
+  { s: 79.55, e: 83.15, text: '所以选显卡，本质上是效率与成本的权衡。', hl: ['效率与成本的权衡'] },
+  { s: 83.85, e: 88.25, text: '日常办公、影音和轻度网游，一人工作室的轻便省电更合适；', hl: ['日常办公', '轻度网游', '轻便省电'] },
+  { s: 88.35, e: 94.30, text: '但面对大型游戏和专业创作，才值得为这位强力员工买单。', hl: ['大型游戏', '专业创作', '强力员工'], gold: true }
+];
+
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+const easeOutCubic = t => 1 - Math.pow(1 - clamp(t), 3);
+const easeInOutCubic = t => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const easeOutBack = t => { t = clamp(t); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+function drawGlassCard(x, y, w, h, r = 20, borderColor = C.border, fill = C.glass, glowColor = null, glowBlur = 22) {
+  ctx.save();
+  if (glowColor) { ctx.shadowColor = glowColor; ctx.shadowBlur = glowBlur; }
+  roundRect(x, y, w, h, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = borderColor;
+  ctx.stroke();
+  // Subtle top glass highlight sheen
+  ctx.beginPath();
+  ctx.moveTo(x + r, y + 1.5);
+  ctx.lineTo(x + w - r, y + 1.5);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawFan(cx, cy, radius, angle, color) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10, 15, 28, 0.65)';
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.rotate(angle);
+  for (let i = 0; i < 7; i++) {
+    ctx.rotate((Math.PI * 2) / 7);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(radius * 0.45, -radius * 0.28, radius * 0.86, 0);
+    ctx.quadraticCurveTo(radius * 0.45, radius * 0.22, 0, 0);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.68;
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.beginPath(); ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
+  ctx.fillStyle = '#0F172A'; ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+  ctx.restore();
+}
+
+function drawParticlesAlongLine(x1, y1, x2, y2, t, count, speed, color, size = 5, jammed = false) {
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    let u = (t * speed + i / count) % 1;
+    if (jammed) u = 0.22 + 0.72 * Math.pow(u, 0.42) + Math.sin(t * 24 + i * 3) * 0.015;
+    const px = lerp(x1, x2, u);
+    const py = lerp(y1, y2, u);
+    ctx.beginPath();
+    ctx.arc(px, py, size, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 14;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawFPSWidget(x, y, fps, statusColor, label = '实时渲染帧率', jitter = 0) {
+  ctx.save();
+  const jx = jitter ? Math.sin(jitter * 55) * 4 : 0;
+  const jy = jitter ? Math.cos(jitter * 47) * 3 : 0;
+  drawGlassCard(x + jx, y + jy, 250, 114, 16, statusColor, 'rgba(10, 15, 28, 0.90)', statusColor, 18);
+  ctx.fillStyle = C.muted;
+  ctx.font = `600 18px ${FONT}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(label, x + 22 + jx, y + 34 + jy);
+  ctx.fillStyle = statusColor;
+  ctx.font = `700 46px ${MONO}`;
+  ctx.fillText(`${Math.round(fps)}`, x + 22 + jx, y + 92 + jy);
+  ctx.font = `700 22px ${MONO}`;
+  ctx.fillText('FPS', x + 132 + jx, y + 90 + jy);
+  ctx.beginPath();
+  ctx.arc(x + 222 + jx, y + 28 + jy, 6, 0, Math.PI * 2);
+  ctx.fillStyle = statusColor;
+  ctx.shadowColor = statusColor;
+  ctx.shadowBlur = 10;
+  ctx.fill();
+  ctx.restore();
+}
+
+// =========================================================================
+// FLAT-VECTOR ANIMATED CHARACTERS (Kurzgesagt / Apple Tech Explainer Style)
+// =========================================================================
+
+// Boss Character (CPU)
+// modes: 'confident' | 'multitask' | 'overload' | 'relaxed'
+function drawBossCharacter(cx, cy, scale, mode, t) {
+  ctx.save();
+  // Stutter time when overloaded to visually mimic 15 FPS lag!
+  const mt = mode === 'overload' ? Math.floor(t * 7) / 7 : t;
+  const bob = mode === 'overload'
+    ? Math.sin(mt * 28) * 5
+    : Math.sin(mt * 3.2) * 3.5;
+  const shakeX = mode === 'overload' ? Math.sin(mt * 37) * 4 : 0;
+
+  ctx.translate(cx + shakeX, cy + bob);
+  ctx.scale(scale, scale);
+
+  // Subtle floor shadow
+  ctx.beginPath();
+  ctx.ellipse(0, 88, 52, 11, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fill();
+
+  // Body (Sleek navy suit jacket)
+  roundRect(-42, 0, 84, 82, 26);
+  ctx.fillStyle = '#1E3A5F';
+  ctx.fill();
+  ctx.strokeStyle = mode === 'overload' ? C.rose : C.cyan;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // White shirt V-collar
+  ctx.beginPath();
+  ctx.moveTo(-16, 0); ctx.lineTo(16, 0); ctx.lineTo(0, 36); ctx.closePath();
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fill();
+
+  // Cyan Tie
+  ctx.beginPath();
+  ctx.moveTo(-5, 6); ctx.lineTo(5, 6); ctx.lineTo(7, 46); ctx.lineTo(0, 56); ctx.lineTo(-7, 46); ctx.closePath();
+  ctx.fillStyle = mode === 'overload' ? C.rose : C.cyan;
+  ctx.fill();
+
+  // Small CPU badge on lapel
+  roundRect(14, 24, 18, 12, 3);
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.3)';
+  ctx.fill();
+  ctx.strokeStyle = C.cyan;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // --- ARMS & PROPS ---
+  if (mode === 'confident') {
+    // Left arm resting, right arm gesturing warmly
+    ctx.strokeStyle = '#1E3A5F'; ctx.lineWidth = 16; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-38, 18); ctx.quadraticCurveTo(-58, 42, -46, 62); ctx.stroke();
+    const wave = Math.sin(mt * 4) * 8;
+    ctx.beginPath(); ctx.moveTo(38, 18); ctx.quadraticCurveTo(64, 12 + wave, 74, -8 + wave); ctx.stroke();
+    // Hands
+    ctx.fillStyle = C.skin;
+    ctx.beginPath(); ctx.arc(-46, 62, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(74, -8 + wave, 9, 0, Math.PI * 2); ctx.fill();
+  } else if (mode === 'multitask') {
+    // Left arm holding glowing smartphone to ear (跑业务)
+    const phoneTilt = Math.sin(mt * 5) * 4;
+    ctx.strokeStyle = '#1E3A5F'; ctx.lineWidth = 15; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-38, 18); ctx.quadraticCurveTo(-66, 6, -50, -24 + phoneTilt); ctx.stroke();
+    // Phone
+    ctx.save();
+    ctx.translate(-54, -30 + phoneTilt);
+    ctx.rotate(-0.25);
+    roundRect(-7, -15, 14, 26, 3);
+    ctx.fillStyle = '#0F172A'; ctx.fill();
+    ctx.strokeStyle = C.cyan; ctx.lineWidth = 2; ctx.stroke();
+    // Signal rings
+    ctx.strokeStyle = 'rgba(56,189,248,0.6)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(-10, -8, 6 + (mt * 12) % 8, Math.PI * 0.7, Math.PI * 1.3); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(-48, -22 + phoneTilt, 8.5, 0, Math.PI * 2); ctx.fill();
+
+    // Right arm vigorously painting with paintbrush (兼职画图)
+    const paintX = Math.sin(mt * 10) * 14;
+    const paintY = Math.cos(mt * 10) * 10;
+    ctx.strokeStyle = '#1E3A5F'; ctx.lineWidth = 15; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(38, 18); ctx.quadraticCurveTo(68, 22, 76 + paintX, 4 + paintY); ctx.stroke();
+    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(76 + paintX, 4 + paintY, 8.5, 0, Math.PI * 2); ctx.fill();
+    // Paintbrush
+    ctx.save();
+    ctx.translate(76 + paintX, 4 + paintY);
+    ctx.rotate(-0.6 + Math.sin(mt * 10) * 0.25);
+    ctx.strokeStyle = '#D97706'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -24); ctx.stroke();
+    ctx.fillStyle = C.purple;
+    ctx.beginPath(); ctx.arc(0, -28, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  } else if (mode === 'overload') {
+    // Frantic flailing arms!
+    const flail = Math.sin(mt * 24) * 18;
+    ctx.strokeStyle = '#1E3A5F'; ctx.lineWidth = 15; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-38, 16); ctx.quadraticCurveTo(-72, -10 + flail, -62, -44 - flail * 0.5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(38, 16); ctx.quadraticCurveTo(72, -10 - flail, 62, -44 + flail * 0.5); ctx.stroke();
+    ctx.fillStyle = C.skin;
+    ctx.beginPath(); ctx.arc(-62, -44 - flail * 0.5, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(62, -44 + flail * 0.5, 9, 0, Math.PI * 2); ctx.fill();
+  } else if (mode === 'relaxed') {
+    // Left hand casually holding a steaming coffee mug!
+    ctx.strokeStyle = '#1E3A5F'; ctx.lineWidth = 15; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-38, 20); ctx.quadraticCurveTo(-60, 42, -48, 38); ctx.stroke();
+    // Coffee Mug
+    roundRect(-62, 22, 22, 24, 5);
+    ctx.fillStyle = '#F8FAFC'; ctx.fill();
+    ctx.strokeStyle = C.cyan; ctx.lineWidth = 2; ctx.stroke();
+    // Rising steam wisps
+    for (let s = 0; s < 2; s++) {
+      const sy = ((mt * 18 + s * 10) % 20);
+      ctx.strokeStyle = `rgba(248, 250, 252, ${0.65 * (1 - sy / 20)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-55 + s * 8, 18 - sy);
+      ctx.quadraticCurveTo(-59 + s * 8, 12 - sy, -53 + s * 8, 6 - sy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(-44, 36, 8, 0, Math.PI * 2); ctx.fill();
+
+    // Right arm pointing smoothly toward the Artist (派任务)
+    const pt = Math.sin(mt * 3) * 4;
+    ctx.strokeStyle = '#1E3A5F'; ctx.lineWidth = 15; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(38, 20); ctx.quadraticCurveTo(64, 18, 82, 12 + pt); ctx.stroke();
+    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(82, 12 + pt, 8.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // --- HEAD ---
+  ctx.beginPath();
+  ctx.arc(0, -34, 34, 0, Math.PI * 2);
+  ctx.fillStyle = C.skin;
+  ctx.fill();
+
+  // Sleek dark hair
+  ctx.beginPath();
+  ctx.arc(0, -40, 35, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.quadraticCurveTo(20, -56, -26, -46);
+  ctx.closePath();
+  ctx.fillStyle = '#0F172A';
+  ctx.fill();
+
+  // Glasses (clean rectangular frames)
+  ctx.strokeStyle = '#1E293B';
+  ctx.lineWidth = 2.5;
+  roundRect(-22, -42, 18, 13, 4); ctx.stroke();
+  roundRect(4, -42, 18, 13, 4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-4, -36); ctx.lineTo(4, -36); ctx.stroke();
+
+  // Facial Expressions
+  if (mode === 'overload') {
+    // Dizzy X / spiral eyes + stressed open mouth + flying sweat drops!
+    ctx.strokeStyle = C.rose; ctx.lineWidth = 2.5;
+    // Left X
+    ctx.beginPath(); ctx.moveTo(-17, -39); ctx.lineTo(-9, -32); ctx.moveTo(-9, -39); ctx.lineTo(-17, -32); ctx.stroke();
+    // Right X
+    ctx.beginPath(); ctx.moveTo(9, -39); ctx.lineTo(17, -32); ctx.moveTo(17, -39); ctx.lineTo(9, -32); ctx.stroke();
+    // Wavy panic mouth
+    ctx.beginPath(); ctx.ellipse(0, -16, 9, 6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#9F1239'; ctx.fill();
+    // Flying sweat drops
+    for (let i = 0; i < 3; i++) {
+      const su = (mt * 2.5 + i * 0.33) % 1;
+      const sx = (i === 1 ? -1 : 1) * (32 + su * 24);
+      const sy = -52 + su * 22;
+      ctx.fillStyle = C.cyan;
+      ctx.globalAlpha = 1 - su;
+      ctx.beginPath(); ctx.arc(sx, sy, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if (mode === 'relaxed') {
+    // Happy curved eyes ^ ^ + warm smile
+    ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(-13, -34, 4.5, Math.PI, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(13, -34, 4.5, Math.PI, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -21, 8, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+  } else {
+    // Focused / blinking dots
+    const blink = (mt % 3.6) > 3.45;
+    ctx.fillStyle = '#0F172A';
+    if (blink) {
+      ctx.fillRect(-17, -36, 8, 2); ctx.fillRect(9, -36, 8, 2);
+    } else {
+      ctx.beginPath(); ctx.arc(-13, -35, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(13, -35, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    if (mode === 'multitask') {
+      // Focused determined line mouth
+      ctx.beginPath(); ctx.moveTo(-6, -18); ctx.lineTo(6, -18); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(0, -21, 7, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// Pro Artist Character (Dedicated GPU)
+function drawArtistCharacter(cx, cy, scale, active, t) {
+  ctx.save();
+  const bob = Math.sin(t * (active ? 6.5 : 3.0)) * 3.5;
+  ctx.translate(cx, cy + bob);
+  ctx.scale(scale, scale);
+
+  // Shadow
+  ctx.beginPath();
+  ctx.ellipse(0, 88, 52, 11, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fill();
+
+  // Body (Stylish dark creator jacket + gold scarf)
+  roundRect(-42, 0, 84, 82, 26);
+  ctx.fillStyle = '#291D0F';
+  ctx.fill();
+  ctx.strokeStyle = C.gold;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Gold scarf around neck
+  roundRect(-30, -4, 60, 16, 8);
+  ctx.fillStyle = C.gold;
+  ctx.fill();
+  roundRect(10, 8, 16, 36, 6);
+  ctx.fillStyle = C.goldLight;
+  ctx.fill();
+
+  // Arms furiously & smoothly creating with glowing stylus + palette!
+  const speed = active ? 11 : 4;
+  const rx = Math.sin(t * speed) * (active ? 16 : 6);
+  const ry = Math.cos(t * speed * 1.3) * (active ? 10 : 4);
+  ctx.strokeStyle = '#3B2814'; ctx.lineWidth = 15; ctx.lineCap = 'round';
+  // Left arm holding glowing color/3D tablet
+  ctx.beginPath(); ctx.moveTo(-38, 18); ctx.quadraticCurveTo(-64, 34, -56, 20); ctx.stroke();
+  // Right arm swinging stylus smoothly
+  ctx.beginPath(); ctx.moveTo(38, 18); ctx.quadraticCurveTo(68, 22, 66 + rx, 10 + ry); ctx.stroke();
+
+  // Hands
+  ctx.fillStyle = C.skin;
+  ctx.beginPath(); ctx.arc(-56, 20, 8.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(66 + rx, 10 + ry, 8.5, 0, Math.PI * 2); ctx.fill();
+
+  // Glowing Digital Stylus in right hand
+  ctx.save();
+  ctx.translate(66 + rx, 10 + ry);
+  ctx.rotate(-0.55 + Math.sin(t * speed) * 0.2);
+  ctx.strokeStyle = '#F8FAFC'; ctx.lineWidth = 4.5;
+  ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(0, -24); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, -26, 6, 0, Math.PI * 2);
+  ctx.fillStyle = C.goldLight; ctx.shadowColor = C.goldLight; ctx.shadowBlur = 16; ctx.fill();
+  ctx.restore();
+
+  // Head
+  ctx.beginPath();
+  ctx.arc(0, -34, 34, 0, Math.PI * 2);
+  ctx.fillStyle = C.skin;
+  ctx.fill();
+
+  // Headphones on ears
+  ctx.fillStyle = C.gold;
+  roundRect(-40, -45, 10, 22, 5); ctx.fill();
+  roundRect(30, -45, 10, 22, 5); ctx.fill();
+
+  // Stylish Artist Beret Hat (Gold/Amber)
+  ctx.save();
+  ctx.translate(-4, -58);
+  ctx.rotate(-0.18);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 38, 16, 0, 0, Math.PI * 2);
+  ctx.fillStyle = C.gold;
+  ctx.fill();
+  ctx.strokeStyle = C.goldLight;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Beret stem
+  ctx.strokeStyle = C.goldLight; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(3, -22); ctx.stroke();
+  ctx.restore();
+
+  // Confident smiling face
+  ctx.fillStyle = '#0F172A';
+  const blink = (t % 4.1) > 3.96;
+  if (blink) {
+    ctx.fillRect(-16, -36, 8, 2); ctx.fillRect(8, -36, 8, 2);
+  } else {
+    ctx.beginPath(); ctx.arc(-12, -35, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(12, -35, 3.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, -21, 8, 0.12 * Math.PI, 0.88 * Math.PI); ctx.stroke();
+
+  ctx.restore();
+}
+
+// =========================================================================
+// RICH BACKGROUND + CIRCUIT TRACES + HUD + SUBTITLES
+// =========================================================================
+function drawBackground(t) {
+  const grad = ctx.createRadialGradient(W * 0.5, H * 0.42, 80, W * 0.5, H * 0.5, W * 0.74);
+  grad.addColorStop(0, '#111F3D');
+  grad.addColorStop(0.55, '#091020');
+  grad.addColorStop(1, '#04070E');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle perspective tech floor grid at bottom for 3D depth
+  ctx.save();
+  const horizY = 760;
+  ctx.strokeStyle = t >= 43.2 && t < 67 ? 'rgba(245, 158, 11, 0.08)' : 'rgba(56, 189, 248, 0.08)';
+  ctx.lineWidth = 1.5;
+  for (let i = -8; i <= 8; i++) {
+    ctx.beginPath();
+    ctx.moveTo(W / 2 + i * 90, horizY);
+    ctx.lineTo(W / 2 + i * 260, H);
+    ctx.stroke();
+  }
+  for (let r = 0; r < 5; r++) {
+    const ry = horizY + Math.pow(r / 4, 1.5) * (H - horizY);
+    ctx.beginPath(); ctx.moveTo(0, ry); ctx.lineTo(W, ry); ctx.stroke();
+  }
+  ctx.restore();
+
+  // Subtle moving dot grid
+  ctx.save();
+  const sp = 48, ox = (t * 7) % sp, oy = (t * 4) % sp;
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.09)';
+  for (let x = -sp; x < W + sp; x += sp) {
+    for (let y = -sp; y < H + sp; y += sp) ctx.fillRect(x + ox, y + oy, 2, 2);
+  }
+
+  // Decorative PCB circuit traces on left & right margins (adds depth!)
+  const traceColor = t >= 43.2 && t < 67 ? 'rgba(245, 158, 11, 0.14)' : 'rgba(56, 189, 248, 0.13)';
+  const pulseColor = t >= 43.2 && t < 67 ? C.goldLight : C.cyan;
+  ctx.strokeStyle = traceColor;
+  ctx.lineWidth = 2;
+
+  const traces = [
+    [[0, 240], [55, 240], [85, 270], [85, 420]],
+    [[0, 740], [45, 740], [75, 710], [75, 580]],
+    [[W, 280], [W - 55, 280], [W - 85, 310], [W - 85, 480]],
+    [[W, 760], [W - 50, 760], [W - 80, 730], [W - 80, 610]]
+  ];
+  traces.forEach((pts, idx) => {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+    ctx.stroke();
+    // Terminal node
+    const last = pts[pts.length - 1];
+    ctx.beginPath(); ctx.arc(last[0], last[1], 4, 0, Math.PI * 2);
+    ctx.fillStyle = traceColor; ctx.fill();
+    // Moving signal pulse along trace
+    const u = (t * 0.45 + idx * 0.27) % 1;
+    const seg = Math.min(pts.length - 2, Math.floor(u * (pts.length - 1)));
+    const localU = u * (pts.length - 1) - seg;
+    const px = lerp(pts[seg][0], pts[seg + 1][0], localU);
+    const py = lerp(pts[seg][1], pts[seg + 1][1], localU);
+    ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2);
+    ctx.fillStyle = pulseColor; ctx.shadowColor = pulseColor; ctx.shadowBlur = 10; ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+
+  // Floating subtle bokeh particles
+  for (let i = 0; i < 18; i++) {
+    const px = ((i * 197 + t * (10 + (i % 4) * 4)) % (W + 80)) - 40;
+    const py = ((i * 131 + Math.sin(t * 0.6 + i) * 35) % (H - 120)) + 60;
+    ctx.beginPath();
+    ctx.arc(px, py, 2 + (i % 3), 0, Math.PI * 2);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(56, 189, 248, 0.16)' : 'rgba(245, 158, 11, 0.14)';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function getChapter(t) {
+  if (t < 7.3) return { num: '01', name: '核心议题 · 集显 vs 独显', color: C.cyan };
+  if (t < 15.3) return { num: '02', name: '形象类比 · 设计公司架构', color: C.cyan };
+  if (t < 43.25) return { num: '03', name: '集成显卡 · 老板的一人工作室', color: t >= 37.3 ? C.rose : C.cyan };
+  if (t < 66.95) return { num: '04', name: '独立显卡 · 扩招强力员工', color: C.gold };
+  if (t < 83.85) return { num: '05', name: '物理权衡 · 效率与成本', color: C.rose };
+  return { num: '06', name: '选购指南 · 按需决策', color: C.emerald };
+}
+
+function drawHUD(t) {
+  const ch = getChapter(t);
+  ctx.save();
+  drawGlassCard(56, 32, 395, 50, 25, ch.color, 'rgba(10, 16, 30, 0.78)');
+  ctx.beginPath();
+  ctx.arc(84, 57, 6, 0, Math.PI * 2);
+  ctx.fillStyle = ch.color; ctx.shadowColor = ch.color; ctx.shadowBlur = 10; ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.font = `700 18px ${MONO}`; ctx.fillStyle = ch.color; ctx.textAlign = 'left';
+  ctx.fillText(ch.num, 102, 63);
+  ctx.font = `600 19px ${FONT}`; ctx.fillStyle = C.text;
+  ctx.fillText(ch.name, 138, 64);
+  ctx.restore();
+}
+
+function drawRingGauge(cx, cy, r, pct, color, label) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)'; ctx.lineWidth = 8; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(pct));
+  ctx.strokeStyle = color; ctx.lineWidth = 8; ctx.lineCap = 'round';
+  ctx.shadowColor = color; ctx.shadowBlur = 10; ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = C.text; ctx.font = `700 19px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(`${Math.round(pct * 100)}%`, cx, cy - 4);
+  ctx.fillStyle = C.muted; ctx.font = `600 13px ${FONT}`;
+  ctx.fillText(label, cx, cy + 16);
+  ctx.restore();
+}
+
+function drawPottedPlant(x, y, s = 1) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s, s);
+  // Leaves
+  ctx.fillStyle = '#10B981';
+  ctx.beginPath(); ctx.ellipse(-12, -26, 12, 6, -0.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(12, -28, 12, 6, 0.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#34D399';
+  ctx.beginPath(); ctx.ellipse(0, -34, 7, 15, 0, 0, Math.PI * 2); ctx.fill();
+  // Pot
+  ctx.beginPath(); ctx.moveTo(-16, -12); ctx.lineTo(16, -12); ctx.lineTo(12, 14); ctx.lineTo(-12, 14); ctx.closePath();
+  ctx.fillStyle = '#D97706'; ctx.fill();
+  ctx.fillStyle = '#F59E0B'; ctx.fillRect(-18, -16, 36, 6);
+  ctx.restore();
+}
+
+function drawSubtitles(t) {
+  const sub = SUBTITLES.find(item => t >= item.s && t <= item.e);
+  if (!sub) return;
+  const alpha = Math.min(easeOutCubic(invLerp(sub.s, sub.s + 0.16, t)), 1 - easeOutCubic(invLerp(sub.e - 0.14, sub.e, t)));
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `600 34px ${FONT}`;
+  const textW = ctx.measureText(sub.text).width;
+  const pillW = Math.min(W - 140, textW + 84);
+  const pillH = 72;
+  const px = (W - pillW) / 2, py = H - 102;
+  const accent = sub.danger ? C.rose : (sub.gold ? C.goldLight : C.cyan);
+  drawGlassCard(px, py, pillW, pillH, 18, 'rgba(148, 163, 184, 0.30)', 'rgba(6, 10, 20, 0.88)');
+
+  let segments = [{ str: sub.text, hi: false }];
+  for (const kw of (sub.hl || [])) {
+    const next = [];
+    for (const seg of segments) {
+      if (seg.hi) { next.push(seg); continue; }
+      const parts = seg.str.split(kw);
+      parts.forEach((p, idx) => {
+        if (p) next.push({ str: p, hi: false });
+        if (idx < parts.length - 1) next.push({ str: kw, hi: true });
+      });
+    }
+    segments = next;
+  }
+  let curX = (W - textW) / 2;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (const seg of segments) {
+    ctx.fillStyle = seg.hi ? accent : C.text;
+    ctx.fillText(seg.str, curX, py + pillH / 2 + 1);
+    curX += ctx.measureText(seg.str).width;
+  }
+  ctx.restore();
+}
+
+// =========================================================================
+// SCENE 1 (0.0 - 7.3s): Rich Intro with Mini Characters Inside VS Cards!
+// =========================================================================
+function drawScene1(t) {
+  const enter = easeOutCubic(invLerp(0.0, 0.8, t));
+  const exit = 1 - easeInOutCubic(invLerp(6.7, 7.3, t));
+  ctx.save();
+  ctx.globalAlpha = enter * exit;
+  const split = easeOutBack(invLerp(0.5, 1.7, t));
+  const cy = 445;
+
+  // Sleek Laptop Background Stage with glowing keyboard keys & energy arc
+  ctx.save();
+  roundRect(W / 2 - 540, 145, 1080, 565, 28);
+  ctx.fillStyle = 'rgba(15, 25, 48, 0.36)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)'; ctx.lineWidth = 2.5; ctx.stroke();
+  roundRect(W / 2 - 615, 710, 1230, 30, 14);
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.16)'; ctx.fill(); ctx.stroke();
+  // Mini glowing keyboard key ticks on base
+  for (let k = 0; k < 18; k++) {
+    ctx.fillStyle = (k % 3 === Math.floor(t * 4) % 3) ? 'rgba(56, 189, 248, 0.55)' : 'rgba(148, 163, 184, 0.22)';
+    ctx.fillRect(W / 2 - 440 + k * 50, 720, 34, 8);
+  }
+  // Top floating topic chips inside screen bezel
+  ['核心原理', '动画拆解', '选购指南'].forEach((lbl, idx) => {
+    const cx = W / 2 - 190 + idx * 190;
+    drawGlassCard(cx - 64, 175, 128, 34, 17, 'rgba(148, 163, 184, 0.25)', 'rgba(15, 23, 42, 0.65)');
+    ctx.fillStyle = C.muted; ctx.font = `600 15px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(lbl, cx, 193);
+  });
+  ctx.restore();
+
+  // Left card: Integrated GPU + Boss Character preview!
+  const lx = lerp(W / 2 - 235, W / 2 - 545, split);
+  drawGlassCard(lx, cy - 180, 465, 360, 26, C.cyan, 'rgba(12, 24, 48, 0.88)', C.cyan, 26);
+  drawBossCharacter(lx + 232, cy - 52, 0.92, 'multitask', t);
+  ctx.fillStyle = C.text; ctx.font = `700 40px ${FONT}`; ctx.textAlign = 'center';
+  ctx.fillText('集成显卡 · 核显', lx + 232, cy + 95);
+  ctx.fillStyle = C.cyan; ctx.font = `600 22px ${FONT}`;
+  ctx.fillText('老板自己开的一人工作室', lx + 232, cy + 138);
+
+  // Right card: Dedicated GPU + Artist Character preview!
+  const rx = lerp(W / 2 - 230, W / 2 + 80, split);
+  drawGlassCard(rx, cy - 180, 465, 360, 26, C.gold, 'rgba(32, 22, 12, 0.86)', C.gold, 26);
+  drawArtistCharacter(rx + 232, cy - 52, 0.92, true, t);
+  ctx.fillStyle = C.text; ctx.font = `700 40px ${FONT}`; ctx.textAlign = 'center';
+  ctx.fillText('独立显卡 · 独显', rx + 232, cy + 95);
+  ctx.fillStyle = C.goldLight; ctx.font = `600 22px ${FONT}`;
+  ctx.fillText('高薪雇来的强力专业员工', rx + 232, cy + 138);
+
+  // Center VS badge
+  const vsScale = easeOutBack(invLerp(1.1, 1.8, t));
+  ctx.save();
+  ctx.translate(W / 2, cy - 5);
+  ctx.scale(vsScale, vsScale);
+  ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2);
+  ctx.fillStyle = '#0B1325'; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = C.text; ctx.shadowColor = C.cyan; ctx.shadowBlur = 22; ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = C.text; ctx.font = `800 34px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('VS', 0, 2);
+  ctx.restore();
+
+  // Bottom tagline at 4.4s
+  const tagP = easeOutCubic(invLerp(4.4, 5.2, t));
+  if (tagP > 0) {
+    ctx.save(); ctx.globalAlpha *= tagP;
+    const ty = lerp(815, 785, tagP);
+    drawGlassCard(W / 2 - 270, ty, 540, 62, 31, 'rgba(56, 189, 248, 0.55)', 'rgba(13, 21, 40, 0.90)');
+    ctx.fillStyle = C.text; ctx.font = `600 25px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('一分钟 · 用故事彻底讲透底层原理', W / 2, ty + 32);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// =========================================================================
+// SCENE 2 (7.3 - 15.3s): Design Company Studio Room (Boss + RAM Desk)
+// =========================================================================
+function drawScene2(t) {
+  const enter = easeOutCubic(invLerp(7.3, 8.1, t));
+  const exit = 1 - easeInOutCubic(invLerp(14.8, 15.35, t));
+  ctx.save();
+  ctx.globalAlpha = enter * exit;
+
+  // Studio Room Container
+  drawGlassCard(210, 125, 1500, 775, 32, 'rgba(56, 189, 248, 0.35)', 'rgba(11, 19, 36, 0.72)');
+
+  // Room interior details: hanging lamp + light cone + wall blueprint poster
+  ctx.save();
+  // Soft overhead studio lamp glow
+  const lampGrad = ctx.createLinearGradient(W / 2, 130, W / 2, 620);
+  lampGrad.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
+  lampGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.beginPath(); ctx.moveTo(W / 2 - 70, 180); ctx.lineTo(W / 2 + 70, 180); ctx.lineTo(W / 2 + 380, 620); ctx.lineTo(W / 2 - 380, 620); ctx.closePath();
+  ctx.fillStyle = lampGrad; ctx.fill();
+  // Lamp fixture
+  ctx.strokeStyle = C.muted; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(W / 2, 125); ctx.lineTo(W / 2, 165); ctx.stroke();
+  roundRect(W / 2 - 75, 165, 150, 16, 8);
+  ctx.fillStyle = C.cyan; ctx.shadowColor = C.cyan; ctx.shadowBlur = 18; ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Wall decor cards (left & right background posters for depth)
+  drawGlassCard(270, 235, 220, 145, 14, 'rgba(148,163,184,0.18)', 'rgba(15,23,42,0.45)');
+  ctx.fillStyle = 'rgba(148,163,184,0.45)'; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'left';
+  ctx.fillText('STUDIO BLUEPRINT', 292, 268);
+  ctx.strokeStyle = 'rgba(56,189,248,0.28)'; ctx.lineWidth = 1.5;
+  ctx.strokeRect(292, 286, 80, 66); ctx.strokeRect(384, 286, 80, 30); ctx.strokeRect(384, 324, 80, 28);
+
+  drawGlassCard(1430, 235, 220, 145, 14, 'rgba(148,163,184,0.18)', 'rgba(15,23,42,0.45)');
+  ctx.fillStyle = 'rgba(148,163,184,0.45)'; ctx.font = `600 15px ${MONO}`;
+  ctx.fillText('SYSTEM STATUS', 1452, 268);
+  for (let b = 0; b < 4; b++) {
+    const bh = 22 + ((b * 17 + Math.sin(t * 2 + b) * 10 + 14) % 44);
+    ctx.fillStyle = 'rgba(56,189,248,0.35)';
+    ctx.fillRect(1456 + b * 44, 355 - bh, 26, bh);
+  }
+  ctx.restore();
+
+  // Room decor: potted plant on left, glowing wall clock on right
+  drawPottedPlant(315, 685, 1.35);
+  drawPottedPlant(1605, 685, 1.15);
+  // Wall clock
+  ctx.save();
+  ctx.translate(1540, 460);
+  ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)'; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.strokeStyle = C.cyan; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(t * 0.8) * 18, -Math.cos(t * 0.8) * 18); ctx.stroke();
+  ctx.strokeStyle = C.text;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.sin(t * 4) * 24, -Math.cos(t * 4) * 24); ctx.stroke();
+  ctx.restore();
+
+  // Room Title
+  ctx.fillStyle = C.cyan; ctx.font = `700 28px ${FONT}`; ctx.textAlign = 'left';
+  ctx.fillText('🏢 电脑 = 一家设计公司', 265, 185);
+
+  // Boss Character (CPU) appears ~9.5s
+  const bossP = easeOutBack(invLerp(9.5, 10.4, t));
+  if (bossP > 0) {
+    ctx.save();
+    ctx.translate(W / 2, 415);
+    ctx.scale(bossP, bossP);
+    drawBossCharacter(0, 0, 1.38, 'confident', t);
+    // Floating CPU Tag above/beside Boss
+    drawGlassCard(120, -105, 315, 118, 18, C.cyan, 'rgba(12, 28, 56, 0.92)', C.cyan, 18);
+    ctx.fillStyle = C.cyan; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('PROCESSOR · CPU', 146, -68);
+    ctx.fillStyle = C.text; ctx.font = `700 30px ${FONT}`;
+    ctx.fillText('公司老板', 146, -30);
+    ctx.fillStyle = C.muted; ctx.font = `500 18px ${FONT}`;
+    ctx.fillText('统筹全局 · 逻辑计算', 146, 0);
+    ctx.restore();
+  }
+
+  // RAM Office Desk appears ~12.4s
+  const deskP = easeOutBack(invLerp(12.4, 13.3, t));
+  if (deskP > 0) {
+    ctx.save();
+    ctx.translate(W / 2, 650);
+    ctx.scale(deskP, deskP);
+    // Desk top surface (RAM stick styled!)
+    drawGlassCard(-440, -60, 880, 160, 20, C.indigo, 'rgba(20, 28, 58, 0.94)', C.indigo, 22);
+    // Gold RAM pins along bottom edge of desk
+    for (let i = 0; i < 28; i++) {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.6)';
+      ctx.fillRect(-405 + i * 29, 88, 16, 12);
+    }
+    // Neat props on desk: small monitor + stacked files
+    roundRect(-360, -112, 110, 62, 8);
+    ctx.fillStyle = '#0F172A'; ctx.fill(); ctx.strokeStyle = C.cyan; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = 'rgba(56,189,248,0.25)'; ctx.fillRect(-348, -102, 86, 42);
+    roundRect(245, -88, 95, 28, 5); ctx.fillStyle = '#334155'; ctx.fill();
+    roundRect(252, -106, 82, 18, 4); ctx.fillStyle = C.cyan; ctx.fill();
+
+    ctx.fillStyle = C.indigo; ctx.font = `700 19px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('SYSTEM MEMORY · RAM', 0, -18);
+    ctx.fillStyle = C.text; ctx.font = `700 34px ${FONT}`;
+    ctx.fillText('🗂️ 办公桌（电脑内存）', 0, 26);
+    ctx.fillStyle = C.muted; ctx.font = `500 20px ${FONT}`;
+    ctx.fillText('用来摊开文件、临时存放正在干的活', 0, 62);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// =========================================================================
+// SCENE 3 & 4 (15.3 - 43.25s): Solo Studio -> Pros -> Mega Project Crash!
+// =========================================================================
+function drawScene34(t) {
+  const enter = easeOutCubic(invLerp(15.3, 16.0, t));
+  const exit = 1 - easeInOutCubic(invLerp(42.7, 43.25, t));
+  const shiftLeft = easeInOutCubic(invLerp(30.0, 31.0, t));
+  const prosPhase = easeInOutCubic(invLerp(30.0, 31.0, t));
+  const isDanger = t >= 37.3;
+  const dangerP = easeOutCubic(invLerp(37.3, 38.2, t));
+
+  ctx.save();
+  ctx.globalAlpha = enter * exit;
+
+  const studioX = lerp(370, 95, shiftLeft);
+  const studioW = lerp(1180, 980, shiftLeft);
+  const studioCX = studioX + studioW / 2;
+  const boxCol = isDanger ? C.rose : C.cyan;
+  const jx = isDanger ? Math.sin(t * 48) * 3.5 * dangerP : 0;
+
+  // Solo Studio Box
+  drawGlassCard(studioX + jx, 128, studioW, 765, 28, boxCol, isDanger ? 'rgba(32, 10, 20, 0.80)' : 'rgba(10, 18, 36, 0.78)', isDanger ? C.rose : null, 26);
+
+  // Studio Neon Sign Header
+  ctx.fillStyle = boxCol; ctx.font = `700 26px ${FONT}`; ctx.textAlign = 'left';
+  ctx.fillText(isDanger ? '⚠️ 一人工作室 · 全面过载！' : '🏠 一人工作室（集成显卡 / 核显）', studioX + 38 + jx, 182);
+
+  // Red diagonal caution hazard bar when overloaded!
+  if (isDanger) {
+    ctx.save();
+    roundRect(studioX + 24 + jx, 132, studioW - 48, 8, 4);
+    ctx.fillStyle = `rgba(244, 63, 94, ${0.55 + 0.35 * Math.sin(t * 14)})`;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Live Circular Telemetry Gauges + Sticky Notes on left wall of Solo Studio
+  const cpuLoad = isDanger ? lerp(0.55, 0.99, easeOutCubic(invLerp(37.3, 40.5, t))) : lerp(0.25, 0.56, easeOutCubic(invLerp(23.8, 29.5, t)));
+  drawRingGauge(studioX + 96 + jx, 275, 42, cpuLoad, isDanger ? C.rose : C.cyan, 'CPU 负荷');
+  // Sticky notes on wall (positioned cleanly below task bubbles)
+  const notes = [
+    { txt: '接单!', col: '#FEF08A', y: 495, rot: -0.06 },
+    { txt: '改稿!', col: '#FCA5A5', y: 550, rot: 0.05 }
+  ];
+  notes.forEach(n => {
+    ctx.save();
+    ctx.translate(studioX + 96 + jx, n.y);
+    ctx.rotate(n.rot);
+    roundRect(-34, -20, 68, 40, 4);
+    ctx.fillStyle = n.col; ctx.globalAlpha = 0.88; ctx.fill();
+    ctx.fillStyle = '#0F172A'; ctx.font = `700 15px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(n.txt, 0, 1);
+    ctx.restore();
+  });
+
+  // Embedded iGPU Silicon Mini-Diagram in top-right of studio wall
+  const igpuP = easeOutBack(invLerp(18.7, 19.6, t));
+  if (igpuP > 0) {
+    ctx.save();
+    ctx.translate(studioX + studioW - 155 + jx, 225);
+    ctx.scale(igpuP, igpuP);
+    drawGlassCard(-118, -58, 236, 116, 14, boxCol, 'rgba(15, 25, 48, 0.90)');
+    ctx.fillStyle = C.cyan; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('CPU 芯片内部', -100, -30);
+    roundRect(-100, -16, 88, 54, 8); ctx.fillStyle = 'rgba(56,189,248,0.22)'; ctx.fill(); ctx.strokeStyle = C.cyan; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = C.text; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText('CPU', -56, 16);
+    roundRect(-2, -16, 102, 54, 8); ctx.fillStyle = isDanger ? 'rgba(244,63,94,0.3)' : 'rgba(167,139,250,0.28)'; ctx.fill(); ctx.strokeStyle = isDanger ? C.rose : C.purple; ctx.stroke();
+    ctx.fillStyle = C.text; ctx.font = `700 16px ${FONT}`; ctx.fillText('核显 iGPU', 49, 16);
+    ctx.restore();
+  }
+
+  // Boss Character in Center of Studio!
+  const bossMode = isDanger ? 'overload' : (t >= 23.7 ? 'multitask' : 'confident');
+  drawBossCharacter(studioCX - 20 + jx, 425, 1.32, bossMode, t);
+
+  // Mini Canvas Easel right next to Boss (showing he's drawing on the same desk!)
+  if (t >= 19.0) {
+    const eP = easeOutBack(invLerp(19.0, 19.8, t));
+    ctx.save();
+    ctx.translate(studioCX + 175 + jx, 425);
+    ctx.scale(eP, eP);
+    // Easel legs
+    ctx.strokeStyle = '#92400E'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(-36, 85); ctx.moveTo(0, -40); ctx.lineTo(36, 85); ctx.stroke();
+    // Drawing canvas board
+    drawGlassCard(-58, -72, 116, 98, 10, isDanger ? C.rose : C.purple, '#0F172A');
+    // Animated sketch inside easel
+    ctx.strokeStyle = isDanger ? C.rose : C.purple; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-36, -10); ctx.lineTo(-10, -42); ctx.lineTo(14, -18); ctx.lineTo(34, -46); ctx.stroke();
+    ctx.fillStyle = isDanger ? C.rose : C.purple; ctx.font = `700 14px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText(isDanger ? '渲染卡死!' : '兼职画板', 0, 14);
+    ctx.restore();
+  }
+
+  // Floating Multitasking Bubbles (23.7s+)
+  if (t >= 23.7) {
+    const bubbles = [
+      { label: '📋 管全局', ox: -290, oy: -85, delay: 0 },
+      { label: '📞 跑业务', ox: -290, oy: 0, delay: 0.5 },
+      { label: '🎨 兼职画图', ox: 295, oy: -85, delay: 1.2 }
+    ];
+    bubbles.forEach((b, idx) => {
+      const bp = easeOutBack(invLerp(23.7 + b.delay, 24.3 + b.delay, t));
+      if (bp <= 0) return;
+      const bob = Math.sin(t * (isDanger ? 14 : 3.5) + idx * 2) * (isDanger ? 7 : 5);
+      const bx = studioCX + b.ox - 78 + jx;
+      const by = 410 + b.oy + bob;
+      ctx.save(); ctx.globalAlpha *= bp;
+      drawGlassCard(bx, by, 156, 46, 23, isDanger ? C.rose : C.cyan, 'rgba(13, 21, 40, 0.92)');
+      ctx.fillStyle = C.text; ctx.font = `600 19px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(b.label, bx + 78, by + 24);
+      ctx.restore();
+    });
+  }
+
+  // Flying Panic Papers when overloaded (37.3s+)
+  if (isDanger) {
+    const st = Math.floor(t * 8) / 8;
+    for (let p = 0; p < 6; p++) {
+      const pu = (st * 0.9 + p * 0.19) % 1;
+      const px = studioCX - 180 + p * 75 + Math.sin(st * 6 + p) * 28;
+      const py = 540 - pu * 260;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(st * 4 + p);
+      ctx.globalAlpha = (1 - pu) * 0.85;
+      roundRect(-14, -18, 28, 36, 4);
+      ctx.fillStyle = p % 2 === 0 ? '#FECDD3' : '#F8FAFC'; ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Shared RAM Desk at Bottom of Studio
+  const ramW = studioW - 140, ramH = 190;
+  const ramX = studioCX - ramW / 2 + jx, ramY = 635;
+  drawGlassCard(ramX, ramY, ramW, ramH, 22, isDanger ? C.rose : C.indigo, 'rgba(18, 24, 50, 0.94)', isDanger ? C.rose : null, 20);
+
+  // Stacked red heavy project blocks slamming onto the desk during danger!
+  if (isDanger) {
+    const drop = easeOutBack(invLerp(37.4, 38.3, t));
+    for (let k = 0; k < 4; k++) {
+      const bx = ramX + 42 + k * 82;
+      const by = lerp(ramY - 120, ramY - 46 - (k % 2) * 14, drop);
+      drawGlassCard(bx, by, 72, 46, 8, C.rose, 'rgba(244, 63, 94, 0.45)');
+      ctx.fillStyle = '#FFE4E6'; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(['3A', '4K', '3D', 'FX'][k], bx + 36, by + 28);
+    }
+  }
+
+  ctx.fillStyle = C.text; ctx.font = `700 26px ${FONT}`; ctx.textAlign = 'left';
+  ctx.fillText('🗂️ 共用一张办公桌（共享电脑内存 RAM）', ramX + 32, ramY + 46);
+
+  const fillPct = isDanger
+    ? lerp(0.46, 0.99, easeOutCubic(invLerp(37.4, 40.8, t)))
+    : lerp(0.28, 0.50, easeOutCubic(invLerp(23.8, 29.5, t)));
+  const bw = ramW - 64;
+  roundRect(ramX + 32, ramY + 74, bw, 40, 10);
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.16)'; ctx.fill();
+  const cpuF = bw * (fillPct * 0.52);
+  const igpuF = bw * (fillPct * 0.48);
+  roundRect(ramX + 32, ramY + 74, cpuF, 40, 10); ctx.fillStyle = C.cyan; ctx.fill();
+  roundRect(ramX + 32 + cpuF + 4, ramY + 74, Math.max(0, igpuF - 4), 40, 10); ctx.fillStyle = isDanger ? C.rose : C.purple; ctx.fill();
+
+  ctx.fillStyle = isDanger ? C.rose : C.muted; ctx.font = `600 20px ${FONT}`;
+  ctx.fillText(
+    isDanger ? `⚠️ 桌面堆满 ${Math.round(fillPct * 100)}%！老板分身乏术，内存通道彻底堵死！` : `业务文件 + 画图素材全挤在同一张桌上 · 占用 ${Math.round(fillPct * 100)}%`,
+    ramX + 32, ramY + 150
+  );
+
+  // RIGHT PANEL 1: 30.1s - 37.2s Pros Cards
+  if (prosPhase > 0 && t < 37.8) {
+    const fadeOutPros = 1 - easeOutCubic(invLerp(37.1, 37.7, t));
+    ctx.save(); ctx.globalAlpha *= prosPhase * fadeOutPros;
+    const rx = 1130;
+    ctx.fillStyle = C.emerald; ctx.font = `700 28px ${FONT}`; ctx.textAlign = 'left';
+    ctx.fillText('✨ 一人工作室的三大优势', rx, 182);
+
+    const pros = [
+      { icon: '🪶', from: '场地小', to: '机身轻薄便携', sub: '无需独立大空间与厚重散热', t0: 30.2 },
+      { icon: '🔋', from: '水电费低', to: '超长电池续航', sub: '整体功耗低，日常几乎静音', t0: 31.3 },
+      { icon: '🏷️', from: '成本低', to: '价格比较亲民', sub: '花更少预算满足日常需求', t0: 32.4 }
+    ];
+    pros.forEach((p, i) => {
+      const pp = easeOutBack(invLerp(p.t0, p.t0 + 0.6, t));
+      if (pp <= 0) return;
+      const py = 222 + i * 208;
+      ctx.save(); ctx.translate(rx + 345, py + 84); ctx.scale(pp, pp);
+      drawGlassCard(-345, -84, 690, 168, 22, C.emerald, 'rgba(10, 32, 28, 0.86)', C.emerald, 14);
+      ctx.font = `44px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(p.icon, -280, 14);
+      ctx.fillStyle = C.muted; ctx.font = `600 24px ${FONT}`; ctx.textAlign = 'left';
+      ctx.fillText(p.from, -220, -16);
+      ctx.fillStyle = C.emerald; ctx.font = `700 26px ${FONT}`; ctx.fillText('➔', -100, -14);
+      ctx.fillStyle = C.text; ctx.font = `700 32px ${FONT}`; ctx.fillText(p.to, -52, -12);
+      ctx.fillStyle = '#A7F3D0'; ctx.font = `500 21px ${FONT}`; ctx.fillText(p.sub, -220, 38);
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  // RIGHT PANEL 2: 37.3s - 43.25s Mega Project Crash + FPS Drop!
+  if (t >= 37.2) {
+    const dp = easeOutBack(invLerp(37.3, 38.1, t));
+    ctx.save(); ctx.globalAlpha *= clamp(dp);
+    const rx = 1130;
+    drawGlassCard(rx, 152, 690, 385, 24, C.rose, 'rgba(42, 12, 22, 0.88)', C.rose, 28);
+    ctx.fillStyle = C.rose; ctx.font = `700 22px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('HEAVY WORKLOAD ALERT', rx + 36, 202);
+    ctx.fillStyle = C.text; ctx.font = `700 40px ${FONT}`;
+    ctx.fillText('🚨 超级大项目来袭！', rx + 36, 260);
+
+    // Stuttering 3D Wireframe Cube
+    const st = Math.floor(t * 7) / 7;
+    const ccx = rx + 525, ccy = 370, r = 78;
+    ctx.save();
+    ctx.strokeStyle = C.rose; ctx.lineWidth = 2.8;
+    const pts = [];
+    for (let i = 0; i < 8; i++) {
+      let x = (i & 1) ? 1 : -1, y = (i & 2) ? 1 : -1, z = (i & 4) ? 1 : -1;
+      const a = st * 1.6;
+      const x1 = x * Math.cos(a) - z * Math.sin(a);
+      const z1 = x * Math.sin(a) + z * Math.cos(a);
+      const y1 = y * Math.cos(0.5) - z1 * Math.sin(0.5);
+      pts.push([ccx + x1 * r, ccy + y1 * r]);
+    }
+    [[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[2,6],[3,7]].forEach(([a, b]) => {
+      ctx.beginPath(); ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[b][0], pts[b][1]); ctx.stroke();
+    });
+    ctx.restore();
+
+    ctx.fillStyle = '#FECDD3'; ctx.font = `500 24px ${FONT}`;
+    ctx.fillText('• 3A 大作高画质实时渲染', rx + 36, 345);
+    ctx.fillText('• 4K 多轨道特效剪辑', rx + 36, 396);
+    ctx.fillText('• 复杂 3D 场景光影建模', rx + 36, 447);
+
+    const fps = lerp(60, 14, easeOutCubic(invLerp(38.0, 41.5, t)));
+    drawFPSWidget(rx, 585, fps, fps < 30 ? C.rose : C.gold, '当前画面流畅度', fps < 25 ? t : 0);
+
+    drawGlassCard(rx + 275, 585, 415, 114, 16, C.rose, 'rgba(42, 12, 22, 0.88)');
+    ctx.fillStyle = C.rose; ctx.font = `700 26px ${FONT}`;
+    ctx.fillText('老板彻底忙不过来', rx + 305, 632);
+    ctx.fillStyle = '#FDA4AF'; ctx.font = `500 21px ${FONT}`;
+    ctx.fillText('算力 + 内存双瓶颈 → 画面卡顿', rx + 305, 672);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// =========================================================================
+// SCENE 5 & 6 (43.25 - 66.95s): Expanded Pro Studio (Relaxed Boss + Pro Artist!)
+// =========================================================================
+function drawScene56(t) {
+  const enter = easeOutCubic(invLerp(43.25, 44.1, t));
+  const exit = 1 - easeInOutCubic(invLerp(66.4, 66.95, t));
+  const workPhase = easeOutCubic(invLerp(54.5, 55.6, t));
+  ctx.save();
+  ctx.globalAlpha = enter * exit;
+
+  // Expanded Company Frame
+  drawGlassCard(78, 128, 1764, 765, 28, 'rgba(245, 158, 11, 0.36)', 'rgba(10, 16, 30, 0.72)');
+  ctx.fillStyle = C.goldLight; ctx.font = `700 26px ${FONT}`; ctx.textAlign = 'left';
+  ctx.fillText('🚀 公司扩招 · 老板（CPU）与强力员工（独立显卡）高效分工', 120, 180);
+
+  // LEFT ROOM: Calm Boss sipping coffee!
+  drawGlassCard(118, 215, 420, 635, 22, 'rgba(56, 189, 248, 0.42)', 'rgba(12, 24, 48, 0.72)');
+  ctx.fillStyle = C.cyan; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'center';
+  ctx.fillText('CPU 办公室 · 轻松可控', 328, 256);
+  drawRingGauge(178, 318, 34, 0.26, C.emerald, 'CPU');
+  drawPottedPlant(486, 620, 0.95);
+
+  drawBossCharacter(328, 425, 1.25, workPhase > 0 ? 'relaxed' : 'confident', t);
+
+  ctx.fillStyle = C.text; ctx.font = `700 28px ${FONT}`;
+  ctx.fillText('👔 老板 CPU', 328, 578);
+  ctx.fillStyle = C.muted; ctx.font = `500 20px ${FONT}`;
+  ctx.fillText(workPhase > 0 ? '喝杯咖啡 · 定方向派任务' : '专注统筹全局', 328, 614);
+
+  // Boss's Clean RAM Desk
+  drawGlassCard(148, 665, 360, 150, 18, C.indigo, 'rgba(18, 24, 50, 0.92)');
+  ctx.fillStyle = C.text; ctx.font = `700 23px ${FONT}`;
+  ctx.fillText('🗂️ 系统内存 RAM', 328, 712);
+  roundRect(180, 734, 296, 22, 11); ctx.fillStyle = 'rgba(148,163,184,0.16)'; ctx.fill();
+  roundRect(180, 734, 86, 22, 11); ctx.fillStyle = C.emerald; ctx.fill();
+  ctx.fillStyle = '#6EE7B7'; ctx.font = `600 18px ${FONT}`;
+  ctx.fillText('空间宽裕 · 绝不被画图挤占', 328, 792);
+
+  // Command Highway (PCIe) between Boss & Artist
+  const beamP = easeOutCubic(invLerp(54.5, 55.4, t));
+  ctx.save();
+  ctx.strokeStyle = beamP > 0 ? C.cyan : 'rgba(148, 163, 184, 0.25)';
+  ctx.lineWidth = beamP > 0 ? 4 : 2;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath(); ctx.moveTo(542, 425); ctx.lineTo(718, 425); ctx.stroke();
+  ctx.setLineDash([]);
+  if (beamP > 0) {
+    drawParticlesAlongLine(545, 425, 715, 425, t, 5, 1.35, C.cyan, 5);
+    // Flying blueprint task packet icon along PCIe lane
+    const pu = (t * 0.85) % 1;
+    const bx = lerp(558, 692, pu);
+    drawGlassCard(bx - 16, 411, 32, 26, 5, C.cyan, 'rgba(14, 34, 66, 0.95)');
+    ctx.strokeStyle = C.cyan; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(bx - 12, 417); ctx.lineTo(bx, 425); ctx.lineTo(bx + 12, 417); ctx.stroke();
+    ctx.fillStyle = C.cyan; ctx.font = `600 18px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText('派发任务 ➔', 630, 392);
+  }
+  ctx.restore();
+
+  // CENTER-RIGHT ROOM: Pro Artist Studio (Dedicated GPU + VRAM Desk!)
+  const dgpuP = easeOutBack(invLerp(43.5, 44.6, t));
+  ctx.save();
+  ctx.translate(1070, 532);
+  ctx.scale(dgpuP, dgpuP);
+  drawGlassCard(-348, -317, 696, 635, 24, C.gold, 'rgba(34, 22, 10, 0.84)', C.gold, 28);
+
+  // Wall cooling fans spinning in top corners of pro studio
+  const fSpd = workPhase > 0 ? 8.5 : 4.2;
+  drawFan(-275, -245, 42, t * fSpd, C.goldLight);
+  drawFan(275, -245, 42, -t * fSpd, C.goldLight);
+
+  ctx.fillStyle = C.goldLight; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'center';
+  ctx.fillText('PRO STUDIO · 独立显卡 (dGPU)', 0, -255);
+  ctx.fillStyle = C.text; ctx.font = `700 32px ${FONT}`;
+  ctx.fillText('🎨 高薪强力专业员工', 0, -212);
+
+  // Pro Artist Character!
+  drawArtistCharacter(-10, -82, 1.30, workPhase > 0, t);
+
+  // Floating Holographic Dual Preview beside Artist when working!
+  if (workPhase > 0) {
+    ctx.save(); ctx.globalAlpha *= workPhase;
+    // Left mini holographic 4K Video Timeline panel
+    drawGlassCard(-315, -150, 155, 118, 12, 'rgba(251, 191, 36, 0.5)', 'rgba(20, 14, 6, 0.82)');
+    ctx.fillStyle = C.goldLight; ctx.font = `700 13px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('4K TIMELINE', -298, -124);
+    for (let tr = 0; tr < 3; tr++) {
+      roundRect(-298, -110 + tr * 22, 120, 14, 4);
+      ctx.fillStyle = ['rgba(56,189,248,0.45)', 'rgba(245,158,11,0.55)', 'rgba(16,185,129,0.5)'][tr];
+      ctx.fill();
+    }
+    const playX = -298 + ((t * 48) % 118);
+    ctx.strokeStyle = '#F8FAFC'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(playX, -114); ctx.lineTo(playX, -42); ctx.stroke();
+
+    // Right smooth rotating 3D emerald/gold cube (120 FPS silky smooth!)
+    const hcx = 195, hcy = -88, r = 52;
+    ctx.strokeStyle = C.goldLight; ctx.lineWidth = 2.4;
+    ctx.shadowColor = C.goldLight; ctx.shadowBlur = 12;
+    const pts = [];
+    for (let i = 0; i < 8; i++) {
+      let x = (i & 1) ? 1 : -1, y = (i & 2) ? 1 : -1, z = (i & 4) ? 1 : -1;
+      const a = t * 1.8;
+      const x1 = x * Math.cos(a) - z * Math.sin(a);
+      const z1 = x * Math.sin(a) + z * Math.cos(a);
+      const y1 = y * Math.cos(0.45) - z1 * Math.sin(0.45);
+      pts.push([hcx + x1 * r, hcy + y1 * r]);
+    }
+    [[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[2,6],[3,7]].forEach(([a, b]) => {
+      ctx.beginPath(); ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[b][0], pts[b][1]); ctx.stroke();
+    });
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#FDE68A'; ctx.font = `600 16px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText('全速实时渲染中', hcx, hcy + 96);
+    ctx.restore();
+  }
+
+  // Exclusive High-Speed VRAM Desk (appears ~49.6s)
+  const vramP = easeOutBack(invLerp(49.6, 50.6, t));
+  if (vramP > 0) {
+    // High-bandwidth 5-lane gold bus connecting Artist to VRAM desk
+    for (let i = 0; i < 5; i++) {
+      const lx = -160 + i * 80;
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(lx, 40); ctx.lineTo(lx, 128); ctx.stroke();
+      drawParticlesAlongLine(lx, 42, lx, 126, t + i * 0.14, 3, workPhase > 0 ? 2.2 : 1.1, C.goldLight, 5);
+    }
+    ctx.save(); ctx.translate(0, 208); ctx.scale(vramP, vramP);
+    drawGlassCard(-305, -76, 610, 152, 20, C.goldLight, 'rgba(42, 26, 8, 0.95)', C.gold, 22);
+    ctx.fillStyle = C.goldLight; ctx.font = `700 17px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('DEDICATED HIGH-BANDWIDTH VRAM', 0, -32);
+    ctx.fillStyle = C.text; ctx.font = `700 30px ${FONT}`;
+    ctx.fillText('⚡ 专属高速工作台（独立显存）', 0, 12);
+    ctx.fillStyle = '#FDE68A'; ctx.font = `500 19px ${FONT}`;
+    ctx.fillText('独立芯片 + 专属超大带宽 · 互不干扰', 0, 48);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // FAR-RIGHT TELEMETRY & 3 WORKLOAD CARDS (54.8s+)
+  if (t >= 54.8) {
+    const fpsP = easeOutCubic(invLerp(54.8, 55.6, t));
+    ctx.save(); ctx.globalAlpha *= fpsP;
+    const fps = lerp(45, 120, easeOutCubic(invLerp(55.2, 57.5, t)));
+    drawFPSWidget(1475, 222, fps, C.emerald, '独显渲染帧率', 0);
+
+    const badges = [
+      { icon: '🎮', title: '3A 大型游戏', sub: '高画质满帧畅玩', t0: 61.8 },
+      { icon: '🎬', title: '4K 视频剪辑', sub: '特效实时预览导出', t0: 63.0 },
+      { icon: '🧊', title: '3D 场景建模', sub: '复杂光影极速渲染', t0: 64.2 }
+    ];
+    badges.forEach((b, i) => {
+      const bp = easeOutBack(invLerp(b.t0, b.t0 + 0.55, t));
+      if (bp <= 0) return;
+      const by = 380 + i * 136;
+      ctx.save(); ctx.translate(1600, by + 54); ctx.scale(bp, bp);
+      drawGlassCard(-125, -54, 300, 108, 18, C.emerald, 'rgba(10, 32, 26, 0.90)', C.emerald, 14);
+      ctx.fillStyle = C.text; ctx.font = `700 25px ${FONT}`; ctx.textAlign = 'left';
+      ctx.fillText(`${b.icon} ${b.title}`, -102, -6);
+      ctx.fillStyle = '#6EE7B7'; ctx.font = `500 18px ${FONT}`;
+      ctx.fillText(`${b.sub} ✓`, -102, 30);
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// =========================================================================
+// SCENE 7 (66.95 - 83.85s): Physical Cutaway + Costs + Balance Scale
+// =========================================================================
+function drawScene7(t) {
+  const enter = easeOutCubic(invLerp(66.95, 67.7, t));
+  const exit = 1 - easeInOutCubic(invLerp(83.3, 83.85, t));
+  const scalePhase = easeInOutCubic(invLerp(79.4, 80.3, t));
+  ctx.save();
+  ctx.globalAlpha = enter * exit;
+
+  // Left: Physical Laptop Cutaway + Scale
+  drawGlassCard(95, 142, 660, 740, 26, C.border, 'rgba(12, 20, 38, 0.78)');
+  ctx.fillStyle = C.text; ctx.font = `700 28px ${FONT}`; ctx.textAlign = 'left';
+  ctx.fillText('📐 笔记本物理空间对比', 140, 202);
+
+  // Slim iGPU Ultrabook Cutaway
+  ctx.fillStyle = C.cyan; ctx.font = `600 22px ${FONT}`;
+  ctx.fillText('核显轻薄本 · 轻巧便携', 140, 278);
+  drawGlassCard(140, 300, 570, 46, 12, C.cyan, 'rgba(56, 189, 248, 0.16)', C.cyan, 14);
+  // Internal battery + tiny CPU die inside slim chassis
+  roundRect(162, 311, 240, 24, 5); ctx.fillStyle = 'rgba(16, 185, 129, 0.35)'; ctx.fill();
+  ctx.fillStyle = '#6EE7B7'; ctx.font = `600 13px ${MONO}`; ctx.textAlign = 'center'; ctx.fillText('LARGE BATTERY', 282, 327);
+  roundRect(424, 311, 86, 24, 5); ctx.fillStyle = 'rgba(56, 189, 248, 0.45)'; ctx.fill();
+  ctx.fillStyle = C.text; ctx.fillText('CPU+iGPU', 467, 327);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = C.muted; ctx.font = `500 19px ${FONT}`;
+  ctx.fillText('单热管 / 极致纤薄机身 / ~1.3kg', 140, 380);
+
+  // Thick dGPU Creator/Gaming Laptop with animated airflow!
+  ctx.fillStyle = C.goldLight; ctx.font = `600 22px ${FONT}`;
+  ctx.fillText('独显性能本 · 堆料散热', 140, 468);
+  drawGlassCard(140, 490, 570, 102, 16, C.gold, 'rgba(245, 158, 11, 0.20)', C.gold, 18);
+  drawFan(230, 541, 32, t * 6.5, C.goldLight);
+  drawFan(620, 541, 32, -t * 6.5, C.goldLight);
+  ctx.strokeStyle = '#FB923C'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(272, 526); ctx.lineTo(578, 526); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(272, 554); ctx.lineTo(578, 554); ctx.stroke();
+  drawParticlesAlongLine(275, 526, 575, 526, t, 4, 1.5, '#FDBA74', 4);
+  ctx.fillStyle = '#FDE68A'; ctx.font = `500 19px ${FONT}`;
+  ctx.fillText('双风扇 + 多铜管 + 大功率电源 / ~2.3kg+', 140, 630);
+
+  // Dynamic Efficiency vs Cost Balance Scale
+  const scP = easeOutBack(invLerp(79.3, 80.2, t));
+  if (scP > 0) {
+    ctx.save();
+    ctx.translate(425, 775);
+    ctx.scale(scP, scP);
+    const tilt = Math.sin(t * 2.5) * 0.09;
+    ctx.strokeStyle = C.text; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 45); ctx.lineTo(0, -18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-48, 45); ctx.lineTo(48, 45); ctx.stroke();
+    ctx.rotate(tilt);
+    ctx.beginPath(); ctx.moveTo(-155, -18); ctx.lineTo(155, -18); ctx.stroke();
+    ctx.fillStyle = C.goldLight; ctx.font = `700 25px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText('⚡ 效率性能', -155, -36);
+    ctx.fillStyle = C.cyan;
+    ctx.fillText('💰 便携成本', 155, -36);
+    ctx.restore();
+  }
+
+  // Right: 3 Synchronized Cost Mapping Bars with Icons
+  const rx = 815;
+  ctx.fillStyle = C.rose; ctx.font = `700 30px ${FONT}`; ctx.textAlign = 'left';
+  ctx.fillText('⚖️ 请“强力员工”必须付出的现实代价', rx, 188);
+
+  const costs = [
+    { icon: '📦', from: '更大工位', to: '更厚重的机身', igpu: 0.30, dgpu: 0.85, t0: 69.5, t1: 74.0 },
+    { icon: '⚡', from: '更高水电消耗', to: '更高的散热功耗', igpu: 0.25, dgpu: 0.91, t0: 70.8, t1: 75.8 },
+    { icon: '💰', from: '更多的经费', to: '更高的购机预算', igpu: 0.38, dgpu: 0.88, t0: 72.1, t1: 77.6 }
+  ];
+
+  costs.forEach((item, i) => {
+    const appear = easeOutCubic(invLerp(item.t0, item.t0 + 0.65, t));
+    const fillAnim = easeInOutCubic(invLerp(item.t0 + 0.3, item.t1 + 0.9, t));
+    if (appear <= 0) return;
+
+    const cy = 230 + i * 222;
+    ctx.save(); ctx.globalAlpha *= appear;
+    drawGlassCard(rx, cy, 1010, 192, 22, 'rgba(244, 63, 94, 0.44)', 'rgba(24, 14, 26, 0.82)');
+
+    ctx.font = `32px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText(item.icon, rx + 32, cy + 52);
+    ctx.fillStyle = C.muted; ctx.font = `600 24px ${FONT}`;
+    ctx.fillText(item.from, rx + 82, cy + 50);
+
+    const mapP = easeOutCubic(invLerp(item.t1 - 0.3, item.t1 + 0.4, t));
+    if (mapP > 0) {
+      ctx.save(); ctx.globalAlpha *= mapP;
+      ctx.fillStyle = C.rose; ctx.font = `700 24px ${FONT}`; ctx.fillText('➔', rx + 260, cy + 50);
+      ctx.fillStyle = C.text; ctx.font = `700 28px ${FONT}`; ctx.fillText(item.to, rx + 306, cy + 51);
+      ctx.restore();
+    }
+
+    const bw = 755, bx = rx + 195;
+    ctx.fillStyle = C.cyan; ctx.font = `600 19px ${FONT}`; ctx.fillText('核显本', rx + 36, cy + 108);
+    roundRect(bx, cy + 88, bw, 22, 11); ctx.fillStyle = 'rgba(148,163,184,0.14)'; ctx.fill();
+    roundRect(bx, cy + 88, bw * item.igpu * appear, 22, 11); ctx.fillStyle = C.cyan; ctx.fill();
+
+    ctx.fillStyle = C.rose; ctx.font = `600 19px ${FONT}`; ctx.fillText('独显本', rx + 36, cy + 154);
+    roundRect(bx, cy + 134, bw, 22, 11); ctx.fillStyle = 'rgba(148,163,184,0.14)'; ctx.fill();
+    roundRect(bx, cy + 134, bw * lerp(item.igpu, item.dgpu, fillAnim), 22, 11);
+    const bg = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+    bg.addColorStop(0, C.gold); bg.addColorStop(1, C.rose);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+
+// =========================================================================
+// SCENE 8 (83.85 - 95.5s): Final Decision Cards with Both Characters!
+// =========================================================================
+function drawScene8(t) {
+  const enter = easeOutCubic(invLerp(83.85, 84.6, t));
+  const fadeOut = 1 - easeInOutCubic(invLerp(94.4, 95.5, t));
+  ctx.save();
+  ctx.globalAlpha = enter * fadeOut;
+
+  ctx.fillStyle = C.text; ctx.font = `700 42px ${FONT}`; ctx.textAlign = 'center';
+  ctx.fillText('一图看懂：你该选哪种显卡？', W / 2, 178);
+
+  const leftActive = easeOutCubic(invLerp(83.9, 84.7, t));
+  const rightActive = easeOutCubic(invLerp(88.35, 89.2, t));
+
+  // LEFT CARD: iGPU + Boss Character
+  ctx.save();
+  ctx.translate(525, 535);
+  ctx.scale(lerp(0.94, 1.0, leftActive), lerp(0.94, 1.0, leftActive));
+  drawGlassCard(-395, -285, 790, 570, 28, C.cyan, 'rgba(10, 24, 46, 0.90)', C.cyan, 24 * leftActive);
+  drawBossCharacter(265, -150, 0.85, 'confident', t);
+
+  ctx.fillStyle = C.cyan; ctx.font = `700 19px ${MONO}`; ctx.textAlign = 'left';
+  ctx.fillText('INTEGRATED GPU · 一人工作室', -340, -215);
+  ctx.fillStyle = C.text; ctx.font = `700 44px ${FONT}`;
+  ctx.fillText('选 集成显卡（核显）', -340, -150);
+
+  ['📄 日常办公 · 文档表格 PPT', '🎬 高清影音 · 追剧上网课', '🕹️ 轻度网游 · 休闲娱乐'].forEach((txt, i) => {
+    drawGlassCard(-340, -65 + i * 74, 680, 56, 14, 'rgba(56, 189, 248, 0.28)', 'rgba(56, 189, 248, 0.09)');
+    ctx.fillStyle = C.text; ctx.font = `600 24px ${FONT}`;
+    ctx.fillText(txt, -310, -29 + i * 74);
+  });
+  drawGlassCard(-340, 178, 680, 66, 16, C.emerald, 'rgba(16, 185, 129, 0.18)');
+  ctx.fillStyle = '#6EE7B7'; ctx.font = `700 25px ${FONT}`; ctx.textAlign = 'center';
+  ctx.fillText('核心优势：轻便省电 · 超长续航 · 预算友好', 0, 220);
+  ctx.restore();
+
+  // RIGHT CARD: dGPU + Artist Character
+  ctx.save();
+  ctx.globalAlpha *= lerp(0.38, 1.0, rightActive);
+  ctx.translate(1395, 535);
+  ctx.scale(lerp(0.94, 1.0, rightActive), lerp(0.94, 1.0, rightActive));
+  drawGlassCard(-395, -285, 790, 570, 28, C.gold, 'rgba(34, 22, 10, 0.90)', C.gold, 28 * rightActive);
+  drawArtistCharacter(265, -150, 0.85, true, t);
+
+  ctx.fillStyle = C.goldLight; ctx.font = `700 19px ${MONO}`; ctx.textAlign = 'left';
+  ctx.fillText('DEDICATED GPU · 强力专业员工', -340, -215);
+  ctx.fillStyle = C.text; ctx.font = `700 44px ${FONT}`;
+  ctx.fillText('选 独立显卡（独显）', -340, -150);
+
+  ['🎮 大型 3A 游戏 · 高画质高帧率', '🎬 4K 视频剪辑 · 特效调色渲染', '🧊 3D 建模设计 · 专业图形创作'].forEach((txt, i) => {
+    drawGlassCard(-340, -65 + i * 74, 680, 56, 14, 'rgba(245, 158, 11, 0.30)', 'rgba(245, 158, 11, 0.10)');
+    ctx.fillStyle = C.text; ctx.font = `600 24px ${FONT}`;
+    ctx.fillText(txt, -310, -29 + i * 74);
+  });
+  drawGlassCard(-340, 178, 680, 66, 16, C.goldLight, 'rgba(245, 158, 11, 0.18)');
+  ctx.fillStyle = '#FDE68A'; ctx.font = `700 25px ${FONT}`; ctx.textAlign = 'center';
+  ctx.fillText('核心优势：极致图形算力 · 专业生产力拉满', 0, 220);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+window.renderFrame = function(t) {
+  ctx.clearRect(0, 0, W, H);
+  drawBackground(t);
+  if (t < 7.35) drawScene1(t);
+  if (t >= 7.25 && t < 15.4) drawScene2(t);
+  if (t >= 15.25 && t < 43.3) drawScene34(t);
+  if (t >= 43.2 && t < 67.0) drawScene56(t);
+  if (t >= 66.9 && t < 83.9) drawScene7(t);
+  if (t >= 83.8) drawScene8(t);
+  drawHUD(t);
+  drawSubtitles(t);
+
+  if (t < 0.35) { ctx.fillStyle = `rgba(4, 7, 14, ${1 - t / 0.35})`; ctx.fillRect(0, 0, W, H); }
+  if (t > 94.6) { ctx.fillStyle = `rgba(4, 7, 14, ${clamp((t - 94.6) / 0.9)})`; ctx.fillRect(0, 0, W, H); }
+};
+
+window.renderFrame(2.5);
+</script>
+</body>
+</html>
